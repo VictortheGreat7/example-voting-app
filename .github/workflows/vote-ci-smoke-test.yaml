@@ -1,0 +1,56 @@
+name: Vote PR Smoke Test
+
+on:
+  pull_request:
+    branches:
+      - 'main'
+    paths:
+      - 'vote/**'
+      - '.github/workflows/vote-ci-smoke-test.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Checkout current GitHub repository
+      uses: actions/checkout@v6
+
+    - name: Show Docker version
+      run: docker version
+
+    - name: Build vote image
+      run: docker build -t vote-ci:${{ github.sha }} ./vote
+
+    - name: Smoke test vote image
+      run: |
+        docker run -d --name vote-ci -p 8080:80 vote-ci:${{ github.sha }}
+
+        for i in  $(seq 1 30); do
+          if [ "$(docker inspect -f '{{.State.Running}}' vote-ci)" != "true" ]; then
+            echo "Container exited before becoming ready"
+            exit 1
+          fi
+
+          code=$(curl -so /dev/null -w '%{http_code}' --max-time 2 http://localhost:8080/ || true)
+          echo "Attempt $i: HTTP $code"
+
+          if [ "$code" = "200" ]; then
+            echo "Vote root page served successfully"
+            exit 0
+          fi
+          sleep 2
+        done
+
+        echo "Timed out waiting for HTTP 200"
+        exit 1
+
+    - name: Show container logs on failure
+      if: failure()
+      run: docker logs vote-ci || echo "No container logs available (vote-ci was never created)"
+
+    - name: Remove Container
+      if: always()
+      run: docker rm -f vote-ci || echo "vote-ci was never created"
