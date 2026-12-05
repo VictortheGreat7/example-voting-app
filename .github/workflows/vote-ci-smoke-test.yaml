@@ -18,7 +18,7 @@ jobs:
     - name: Checkout current GitHub repository
       uses: actions/checkout@v6
 
-    - name: Show tool version
+    - name: Show Docker version
       run: docker version
 
     - name: Build vote image
@@ -49,8 +49,8 @@ jobs:
 
     - name: Show container logs on failure
       if: failure()
-      run: docker logs vote-ci
+      run: docker logs vote-ci || echo "No container logs available (vote-ci was never created)"
 
     - name: Remove Container
       if: always()
-      run: docker rm -f vote-ci
+      run: docker rm -f vote-ci || echo "vote-ci was never created"
